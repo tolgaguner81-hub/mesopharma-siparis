@@ -31,13 +31,13 @@ h2{margin:14px 12px 4px;font-size:14px;color:#245037;letter-spacing:.5px}
 <label>Erişim kodu</label><input id="pin" type="password" autocomplete="off" autocapitalize="off">
 <label style="display:flex;gap:6px;align-items:center;margin-top:10px"><input id="rem" type="checkbox" style="width:auto" checked> Bu cihazda hatırla</label>
 <p id="lerr" class="note warn"></p><button id="unlock" style="width:100%;margin-top:6px">Aç</button></div></div>
-<header>Sipariş / Teklif Formu <span id="src" style="font-weight:400;font-size:12px;opacity:.8"></span></header>
+<header id="htitle">Sipariş / Teklif Formu <span id="src" style="font-weight:400;font-size:12px;opacity:.8"></span></header>
 <div id="app" class="hide">
 <div class="card">
-<label>Klinik / doktor adı</label><input id="clinic" placeholder="Örn. Dr. Ayşe Yılmaz Kliniği">
-<label>Hazırlayan</label><input id="rep" placeholder="Adınız">
-<div class="row2"><div><label>EUR kuru (₺)</label><input id="kur" inputmode="decimal" placeholder="0,00"></div>
-<div style="align-self:flex-end"><button class="sec" id="kurget" style="width:100%">Güncel kuru getir</button></div></div>
+<label id="lc">Klinik / doktor adı</label><input id="clinic" placeholder="Örn. Dr. Ayşe Yılmaz Kliniği">
+<label id="lr">Hazırlayan</label><input id="rep" placeholder="Adınız">
+<div class="row2"><div><label id="kurlbl">EUR kuru (₺)</label><input id="kur" inputmode="decimal" placeholder="0,00"></div>
+<div style="align-self:flex-end"><button class="sec" id="kurget" style="width:100%">Vakıfbank kuruna dön</button></div></div>
 <div id="kurnote" class="note"></div>
 </div>
 <div class="card"><input id="q" type="search" placeholder="Ürün ara…"></div>

@@ -1,14 +1,17 @@
 'use strict';
 const $=id=>document.getElementById(id), KDV=0.20, VALID_DAYS=3;
 const nf=(n,d=2)=>n.toLocaleString('tr-TR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const kfmt=v=>nf(v,Math.round(v*100)===v*100?2:4); // kur kutusu: tam haneleriyle (55,5764), yuvarlanmış gösterilmesin
 const money=(n,c)=>(c==='EUR'?'€ ':'₺ ')+nf(n);
 const num=s=>{s=String(s).trim();const v=/^\d+\.\d{1,4}$/.test(s)?parseFloat(s):parseFloat(s.replace(/\./g,'').replace(',','.'));return isFinite(v)?v:0};
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const todayStr=()=>new URLSearchParams(location.search).get('tarih')||new Date().toLocaleDateString('sv-SE');
 function pick(raw){const L=raw.lists.filter(l=>l.from<=todayStr()).sort((a,b)=>a.from<b.from?1:-1)[0]||raw.lists[0];
-  const d={source:L.label,sections:L.sections.slice()};d.sections.sort((a,b)=>(a.currency==='TL')-(b.currency==='TL'));return d}
-let DATA=null, ST=JSON.parse(localStorage.getItem('state')||'{"q":{}}');
-const save=()=>localStorage.setItem('state',JSON.stringify(ST));
+  const d={source:L.label,mode:raw.mode||'klinik',sections:L.sections.slice()};d.sections.sort((a,b)=>(a.currency==='TL')-(b.currency==='TL'));return d}
+const NS=location.pathname.replace(/[^a-z0-9]/gi,'_'); // klinik ve bayi uygulaması aynı alan adında: hafıza yolu ile ayrılır
+const KS='state'+NS,KP='pin'+NS;
+let DATA=null, ST=JSON.parse(localStorage.getItem(KS)||'{"q":{}}');
+const save=()=>localStorage.setItem(KS,JSON.stringify(ST));
 
 async function decrypt(pin){
   const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(pin),'PBKDF2',false,['deriveKey']);
@@ -17,39 +20,52 @@ async function decrypt(pin){
   return JSON.parse(new TextDecoder().decode(pt));
 }
 async function tryUnlock(pin,remember){
-  try{DATA=pick(await decrypt(pin))}catch(e){$('lerr').textContent='Kod yanlış.';localStorage.removeItem('pin');return}
-  if(remember)localStorage.setItem('pin',pin);
+  try{DATA=pick(await decrypt(pin))}catch(e){$('lerr').textContent='Kod yanlış.';localStorage.removeItem(KP);return}
+  if(remember)localStorage.setItem(KP,pin);
   start();
 }
 function start(){
   $('lock').classList.add('hide');$('app').classList.remove('hide');$('bar').classList.remove('hide');
-  $('src').textContent='· '+DATA.source+' fiyatları';init();
+  $('src').textContent='· '+DATA.source+' fiyatları';
+  if(BAYI()){document.title='Bayi Sipariş Formu';$('htitle').firstChild.nodeValue='Bayi Sipariş Formu ';$('lc').textContent='Bayi / firma adı';$('lr').textContent='Yetkili adı ve telefon';
+    $('clinic').placeholder='Firma adı';$('rep').placeholder='Ad Soyad · 05xx xxx xx xx';$('kur').readOnly=true;$('kurget').classList.add('hide');$('kurlbl').textContent='EUR kuru (₺)'}
+  init();
 }
 $('unlock').onclick=()=>tryUnlock($('pin').value,$('rem').checked);
 $('pin').onkeydown=e=>{if(e.key==='Enter')$('unlock').click()};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 
 function init(){
-  $('clinic').value=ST.clinic||'';$('rep').value=ST.rep||'';$('kur').value=ST.kur?nf(ST.kur):'';
+  $('clinic').value=ST.clinic||'';$('rep').value=ST.rep||'';$('kur').value=ST.kur?kfmt(ST.kur):'';
   for(const k of['clinic','rep'])$(k).oninput=()=>{ST[k]=$(k).value;save()};
-  $('kur').oninput=()=>{ST.kur=num($('kur').value);ST.kurDate=today();save();kurNote();calc()};
-  $('kurgo').onclick=()=>{window.scrollTo({top:0,behavior:'smooth'});setTimeout(()=>$('kur').focus(),400)};$('q').oninput=render;$('kurget').onclick=getKur;
+  $('kur').oninput=()=>{ST.kur=num($('kur').value);ST.kurDate=today();ST.kurManualDate=(ST.kurAuto&&ST.kur===ST.kurAuto)?null:today();save();kurNote();calc()};
+  $('kurgo').onclick=()=>{window.scrollTo({top:0,behavior:'smooth'});setTimeout(()=>$('kur').focus(),400)};$('q').oninput=render;$('kurget').onclick=()=>loadKur(true);
   $('clear').onclick=()=>{if(confirm('Tüm adetler silinsin mi?')){ST.q={};save();render()}};
   $('pdf').onclick=makePdf;render();kurNote();
+  loadKur();
 }
-const today=()=>new Date().toISOString().slice(0,10);
+async function loadKur(force){
+  let j=null;
+  try{j=await (await fetch((BAYI()?'../':'')+'kur.json?'+Date.now(),{cache:'no-store'})).json()}catch(e){}
+  if(j&&j.eur){ST.kurAuto=j.eur;ST.kurInfo=j.date}
+  if(BAYI()){if(ST.kurAuto)ST.kur=ST.kurAuto}   // bayi kuru değiştiremez
+  else if(ST.kurAuto&&(force||ST.kurManualDate!==today())){ST.kur=ST.kurAuto;ST.kurManualDate=null}  // temsilci elle yazmadıysa Vakıfbank kuru gelir
+  if(ST.kur){ST.kurDate=today();$('kur').value=kfmt(ST.kur)}
+  save();kurNote();calc()}
+const today=()=>new Date().toLocaleDateString('sv-SE'); // yerel tarih (gece yarısı UTC kayması olmasın)
+const BAYI=()=>DATA.mode==='bayi';
 function kurNote(){
   const n=$('kurnote');
+  const eskiUyari=ST.kurInfo&&(new Date(today())-new Date(ST.kurInfo))/864e5>4?' ⚠ Otomatik kur '+ST.kurInfo.split('-').reverse().join('.')+' tarihli, güncel olmayabilir.':'';
+  if(BAYI()){if(ST.kur){n.textContent='Kur Mesopharma tarafından belirlenir'+(ST.kurInfo?' (güncelleme '+ST.kurInfo.split('-').reverse().join('.')+')':'')+'.'+eskiUyari;n.className='note'}else{n.textContent='Kur alınamadı — internet bağlantısını kontrol edip sayfayı yenileyin.';n.className='note warn'}return}
+  if(ST.kurAuto&&!BAYI()){
+    const d=ST.kurInfo?ST.kurInfo.split('-').reverse().join('.'):'';
+    if(ST.kurManualDate===today()&&ST.kur!==ST.kurAuto){n.textContent='Elle girilen kur kullanılıyor. Vakıfbank EUR satış kuru: '+nf(ST.kurAuto,4)+' ('+d+'). Dönmek için "Vakıfbank kuruna dön".'+eskiUyari;n.className='note warn'}
+    else{n.textContent='Vakıfbank EUR satış kuru ('+d+'). Farklı bir kur söz verdiyseniz kutuya yazın.'+eskiUyari;n.className='note'}
+    return}
   if(!ST.kur){n.textContent='EUR kurunu girin; EUR'+"'"+'lu ürünler bu kurla TL\'ye çevrilir.';n.className='note warn'}
   else if(ST.kurDate!==today()){n.textContent='Bu kur '+ST.kurDate.split('-').reverse().join('.')+' tarihinde girildi — bugünkü kuru kontrol edin.';n.className='note warn'}
   else{n.textContent='Kur bugün girildi.';n.className='note'}
-}
-async function getKur(){
-  $('kurnote').textContent='Kur alınıyor…';
-  try{const r=await fetch('https://api.frankfurter.app/latest?from=EUR&to=TRY');const j=await r.json();
-    ST.kur=j.rates.TRY;ST.kurDate=today();save();$('kur').value=nf(ST.kur);calc();
-    $('kurnote').textContent='Avrupa Merkez Bankası referans kuru ('+j.date.split('-').reverse().join('.')+'). Bankanızın satış kuruyla farklı olabilir; gerekirse düzeltin.';$('kurnote').className='note';
-  }catch(e){$('kurnote').textContent='Kur alınamadı; elle girin.';$('kurnote').className='note warn'}
 }
 const get=(code)=>ST.q[code]||{k:0,m:0,i:0,f:0};
 function unit(it,k,f){if(f>0)return f;return it.tiers?(k>=5?it.tiers[2]:k>=3?it.tiers[1]:it.tiers[0]):it.price}
@@ -68,7 +84,7 @@ function render(){
       <div class="q"><div><label>Kutu</label><input data-f="k" inputmode="numeric" value="${q.k||''}"></div>
       <div><label>MF</label><input data-f="m" inputmode="numeric" value="${q.m||''}"></div>
       <div><label>İndirim %</label><input data-f="i" inputmode="decimal" value="${q.i||''}"></div>
-      <div><label>Özel fiyat</label><input data-f="f" inputmode="decimal" value="${q.f||''}"></div></div>`;
+      ${BAYI()?'':`<div><label>Özel fiyat</label><input data-f="f" inputmode="decimal" value="${q.f||''}"></div>`}</div>`;
       const setNet=()=>{const l=line(it),n=netUnit(l);d.querySelector('.net').textContent=n?'net '+money(n,s.currency):(l.q.f>0?'özel '+money(l.q.f,s.currency):'')};setNet();
       d.querySelectorAll('input').forEach(inp=>inp.oninput=()=>{const c=get(it.code);c[inp.dataset.f]=num(inp.value);ST.q[it.code]=c;
         if(!c.k&&!c.m&&!c.i&&!c.f)delete ST.q[it.code];d.classList.toggle('on',!!(c.k||c.m));setNet();save();calc()});
@@ -87,10 +103,10 @@ function rows(){
   for(const s of DATA.sections){const r=s.items.map(it=>({it,...line(it)})).filter(x=>x.q.k>0||x.q.m>0);
     if(r.length)out.push({sec:s,rows:r})}return out}
 async function makePdf(){
-  if(!($('clinic').value.trim())){alert('Klinik / doktor adını yazın.');$('clinic').focus();return}
+  if(!($('clinic').value.trim())){alert(BAYI()?'Bayi / firma adını yazın.':'Klinik / doktor adını yazın.');$('clinic').focus();return}
   const g=rows();if(!g.length){alert('Hiç ürün adedi girilmedi.');return}
   if(!ST.kur&&g.some(x=>x.sec.currency==='EUR')){alert('EUR kurunu girin.');$('kur').focus();return}
-  if(ST.kurDate!==today()&&!confirm('EUR kuru bugün girilmedi ('+ST.kurDate.split('-').reverse().join('.')+'). Yine de devam edilsin mi?'))return;
+  if(!BAYI()&&ST.kurDate!==today()&&!confirm('EUR kuru bugün girilmedi ('+ST.kurDate.split('-').reverse().join('.')+'). Yine de devam edilsin mi?'))return;
   const t=totals(),W=1240,H=1754,M=60,F='-apple-system,Helvetica,Arial,sans-serif',pages=[];
   let cv,x,y;
   const np=()=>{cv=document.createElement('canvas');cv.width=W;cv.height=H;x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);pages.push(cv);y=M};
@@ -98,9 +114,9 @@ async function makePdf(){
   const clip=(s,w,sz,b)=>{x.font=`${b?'bold ':''}${sz}px ${F}`;while(x.measureText(s).width>w&&s.length>3)s=s.slice(0,-2);return s};
   const d=new Date(),dd=n=>n.toLocaleDateString('tr-TR'),until=new Date(d.getTime()+VALID_DAYS*864e5);
   np();x.fillStyle='#245037';x.fillRect(0,0,W,120);
-  T('MESOPHARMA',M,75,44,{b:1,c:'#fff'});T('SİPARİŞ / TEKLİF FORMU',W-M,75,34,{b:1,c:'#fff',a:'right'});y=175;
-  T('Klinik / Doktor:',M,y,26,{c:'#666'});T($('clinic').value.trim(),M+210,y,30,{b:1});y+=44;
-  T('Hazırlayan:',M,y,26,{c:'#666'});T($('rep').value.trim()||'-',M+210,y,28);
+  T('MESOPHARMA',M,75,44,{b:1,c:'#fff'});T(BAYI()?'BAYİ SİPARİŞ FORMU':'SİPARİŞ / TEKLİF FORMU',W-M,75,34,{b:1,c:'#fff',a:'right'});y=175;
+  T(BAYI()?'Bayi / Firma:':'Klinik / Doktor:',M,y,26,{c:'#666'});T($('clinic').value.trim(),M+210,y,30,{b:1});y+=44;
+  T(BAYI()?'Yetkili:':'Hazırlayan:',M,y,26,{c:'#666'});T($('rep').value.trim()||'-',M+210,y,28);
   T('Tarih: '+dd(d),W-M,y,28,{a:'right'});y+=40;
   T('Fiyat listesi: '+DATA.source,M,y,26,{c:'#666'});if(g.some(z=>z.sec.currency==='EUR'))T('EUR kuru: '+nf(t.kur,4)+' ₺',W-M,y,28,{a:'right',b:1});y+=30;
   const C={n:M,p:690,k:790,m:860,i:930,t:W-M};
@@ -137,12 +153,14 @@ async function makePdf(){
   if(g.some(z=>z.sec.currency==='TL'))R('TL ürünler',money(t.tl,'TL'));
   R('Toplam (KDV hariç)',money(t.kh,'TL'),{b:1});R('KDV %20',money(t.kdv,'TL'));
   y+=14;x.fillStyle='#245037';x.fillRect(W-M-720,y-36,720+20,56);R('GENEL TOPLAM (KDV dahil)',money(t.gt,'TL'),{b:1,c:'#fff',sz:28,h:80,w:590});
-  const note=['Bu teklif düzenlenme tarihinden itibaren '+VALID_DAYS+' gün ('+dd(until)+' tarihine kadar) geçerlidir.',
+  const note=BAYI()?['Bu form bir sipariş talebidir.',
+   'EUR bazlı ürünler '+nf(t.kur,4)+' ₺ EUR kuru ile TL\'ye çevrilmiştir.',
+   'Fiyatlar KDV hariç bayi alış fiyatlarıdır. MF: aynı üründen ücretsiz verilen kutu adedi.']:['Bu teklif düzenlenme tarihinden itibaren '+VALID_DAYS+' gün ('+dd(until)+' tarihine kadar) geçerlidir.',
    'EUR bazlı ürünler teklif tarihindeki EUR kuru ('+nf(t.kur,4)+' ₺) ile TL\'ye çevrilmiştir; kur değişimleri tutara yansıtılır.',
    'Fiyatlar KDV hariç klinik alış fiyatlarıdır. MF: aynı üründen ücretsiz verilen kutu adedi.'];
   note.forEach((s,i)=>T(s,M,y+20+i*34,22,{c:'#555'}));
   const jpgs=await Promise.all(pages.map(p=>new Promise(r=>p.toBlob(b=>b.arrayBuffer().then(a=>r(new Uint8Array(a))),'image/jpeg',.88))));
-  const name='Siparis_'+$('clinic').value.trim().replace(/[^\p{L}\p{N}]+/gu,'_').slice(0,40)+'_'+today()+'.pdf';
+  const name=(BAYI()?'Bayi_Siparis_':'Siparis_')+$('clinic').value.trim().replace(/[^\p{L}\p{N}]+/gu,'_').slice(0,40)+'_'+today()+'.pdf';
   const file=new File([buildPdf(jpgs,W,H)],name,{type:'application/pdf'});
   if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:name});return}catch(e){if(e.name==='AbortError')return}}
   const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;a.click();
@@ -164,5 +182,7 @@ function buildPdf(jpgs,w,h){
   return new Blob(parts,{type:'application/pdf'});
 }
 /* açılış: şifresiz yayında doğrudan başla, şifreli yayında kayıtlı kodu dene */
-if(window.PLAIN){DATA=pick(PLAIN);localStorage.removeItem('pin');start()}
-else if(localStorage.getItem('pin'))tryUnlock(localStorage.getItem('pin'),true);
+if(window.PLAIN){DATA=pick(PLAIN);localStorage.removeItem(KP);start()}
+else if(location.hash.length>1){ // özel link: adres#kod -> kod yazmadan açılır; kod adres çubuğundan silinir, telefonda hatırlanır
+  const kod=decodeURIComponent(location.hash.slice(1));history.replaceState(null,'',location.pathname+location.search);tryUnlock(kod,true)}
+else if(localStorage.getItem(KP))tryUnlock(localStorage.getItem(KP),true);

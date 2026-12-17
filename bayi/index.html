@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sipariş / Teklif</title>
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png">
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#245037"><meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.35 -apple-system,system-ui,sans-serif;color:#222;background:#F4F7EF;padding-bottom:130px}
+header{background:#245037;color:#fff;padding:12px 14px;font-weight:600;position:sticky;top:0;z-index:5}
+.card{background:#fff;margin:10px;padding:12px;border-radius:12px}
+label{display:block;font-size:12px;color:#666;margin:8px 0 2px}
+input{width:100%;font-size:16px;padding:9px;border:1px solid #ccc;border-radius:8px;background:#fff}
+.row2{display:flex;gap:8px}.row2>div{flex:1}
+button{font-size:16px;border:0;border-radius:10px;padding:11px 14px;background:#245037;color:#fff}
+button.sec{background:#DDE4D2;color:#245037}
+.note{font-size:12px;color:#777;margin-top:4px}.warn{color:#b3261e}
+h2{margin:14px 12px 4px;font-size:14px;color:#245037;letter-spacing:.5px}
+.p{background:#fff;margin:6px 10px;padding:10px;border-radius:12px}
+.p.on{outline:2px solid #245037}
+.pn{font-weight:600}.pf{font-size:12px;color:#666}.pp{font-size:13px;color:#245037;float:right;font-weight:600}
+.q{display:flex;gap:8px;margin-top:6px}.q div{flex:1}.q label{margin:0 0 1px}
+.q input{padding:7px 4px;text-align:center;min-width:0}.q label{font-size:11px;white-space:nowrap}
+.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #ddd;padding:8px 12px calc(8px + env(safe-area-inset-bottom));z-index:6}
+.bar .t{display:flex;justify-content:space-between;font-size:12px;white-space:nowrap}.bar .g{font-size:18px;font-weight:700}
+.bar .b{display:flex;gap:8px;margin-top:6px}.bar .b button:first-child{flex:1}
+#lock{position:fixed;inset:0;background:#245037;z-index:20;display:flex;align-items:center;justify-content:center;padding:24px}
+#lock .card{width:100%;max-width:340px}
+.hide{display:none!important}
+</style></head><body>
+<div id="lock"><div class="card"><div style="font-weight:700;font-size:18px">Mesopharma Sipariş</div>
+<label>Erişim kodu</label><input id="pin" type="password" autocomplete="off" autocapitalize="off">
+<label style="display:flex;gap:6px;align-items:center;margin-top:10px"><input id="rem" type="checkbox" style="width:auto" checked> Bu cihazda hatırla</label>
+<p id="lerr" class="note warn"></p><button id="unlock" style="width:100%;margin-top:6px">Aç</button></div></div>
+<header id="htitle">Sipariş / Teklif Formu <span id="src" style="font-weight:400;font-size:12px;opacity:.8"></span></header>
+<div id="app" class="hide">
+<div class="card">
+<label id="lc">Klinik / doktor adı</label><input id="clinic" placeholder="Örn. Dr. Ayşe Yılmaz Kliniği">
+<label id="lr">Hazırlayan</label><input id="rep" placeholder="Adınız">
+<div class="row2"><div><label id="kurlbl">EUR kuru (₺)</label><input id="kur" inputmode="decimal" placeholder="0,00"></div>
+<div style="align-self:flex-end"><button class="sec" id="kurget" style="width:100%">Vakıfbank kuruna dön</button></div></div>
+<div id="kurnote" class="note"></div>
+</div>
+<div class="card"><input id="q" type="search" placeholder="Ürün ara…"></div>
+<div id="list"></div>
+<div class="card"><button class="sec" id="clear">Formu temizle</button></div>
+</div>
+<div class="bar hide" id="bar">
+<div class="t" style="color:#666"><span>€ <b id="seur">0</b> → <b id="stl1">0</b></span><span>TL ürün <b id="stl2">0</b></span></div>
+<div id="kurwarn" class="hide" style="background:#fdecea;color:#b3261e;border-radius:8px;padding:7px 9px;margin-bottom:6px;font-size:13px;font-weight:600">⚠ EUR kuru girilmedi — Euro ürünler TL toplamına eklenmedi. <u id="kurgo">Kuru gir</u></div>
+<div class="t"><span>KDV hariç <b id="skh">0</b></span></div>
+<div class="g" id="sgt" style="text-align:right">0</div>
+<div class="b"><button id="pdf">PDF oluştur ve gönder</button></div></div>
+<script src="data.js"></script><script src="app.js"></script>
+</body></html>
