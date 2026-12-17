@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id), KDV=0.20, VALID_DAYS=3;
 const nf=(n,d=2)=>n.toLocaleString('tr-TR',{minimumFractionDigits:d,maximumFractionDigits:d});
 const money=(n,c)=>(c==='EUR'?'€ ':'₺ ')+nf(n);
-const num=s=>{const v=parseFloat(String(s).replace(/\./g,'').replace(',','.'));return isFinite(v)?v:0};
+const num=s=>{s=String(s).trim();const v=/^\d+\.\d{1,4}$/.test(s)?parseFloat(s):parseFloat(s.replace(/\./g,'').replace(',','.'));return isFinite(v)?v:0};
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 let DATA=null, ST=JSON.parse(localStorage.getItem('state')||'{"q":{}}');
 const save=()=>localStorage.setItem('state',JSON.stringify(ST));
@@ -28,7 +28,7 @@ function init(){
   $('clinic').value=ST.clinic||'';$('rep').value=ST.rep||'';$('kur').value=ST.kur?nf(ST.kur):'';
   for(const k of['clinic','rep'])$(k).oninput=()=>{ST[k]=$(k).value;save()};
   $('kur').oninput=()=>{ST.kur=num($('kur').value);ST.kurDate=today();save();kurNote();calc()};
-  $('q').oninput=render;$('kurget').onclick=getKur;
+  $('kurgo').onclick=()=>{window.scrollTo({top:0,behavior:'smooth'});setTimeout(()=>$('kur').focus(),400)};$('q').oninput=render;$('kurget').onclick=getKur;
   $('clear').onclick=()=>{if(confirm('Tüm adetler silinsin mi?')){ST.q={};save();render()}};
   $('pdf').onclick=makePdf;render();kurNote();
 }
@@ -48,6 +48,7 @@ async function getKur(){
 }
 const get=(code)=>ST.q[code]||{k:0,m:0,i:0};
 function unit(it,k){return it.tiers?(k>=5?it.tiers[2]:k>=3?it.tiers[1]:it.tiers[0]):it.price}
+const netUnit=(l)=>(l.q.k>0&&(l.q.m>0||l.q.i>0))?l.tot/(l.q.k+l.q.m):0;
 function line(it){const q=get(it.code),p=unit(it,q.k);return{q,p,tot:q.k*p*(1-q.i/100)}}
 function render(){
   const f=$('q').value.toLocaleLowerCase('tr'),L=$('list');L.innerHTML='';let lastCur='';
@@ -58,19 +59,20 @@ function render(){
     for(const it of its){
       const d=document.createElement('div'),q=get(it.code);d.className='p'+(q.k||q.m?' on':'');
       const pr=it.tiers?'1-2: '+nf(it.tiers[0],0)+' · 3-4: '+nf(it.tiers[1],0)+' · 5+: '+nf(it.tiers[2],0):money(it.price,s.currency);
-      d.innerHTML=`<span class="pp">${pr}</span><div class="pn">${it.name}</div><div class="pf">${it.code} · ${it.form}</div>
+      d.innerHTML=`<span class="pp">${pr}</span><span class="net" style="clear:right;float:right;font-size:12px;color:#245037;font-weight:600"></span><div class="pn">${it.name}</div><div class="pf">${it.code} · ${it.form}</div>
       <div class="q"><div><label>Kutu</label><input data-f="k" inputmode="numeric" value="${q.k||''}"></div>
       <div><label>MF (bedava)</label><input data-f="m" inputmode="numeric" value="${q.m||''}"></div>
       <div><label>İndirim %</label><input data-f="i" inputmode="decimal" value="${q.i||''}"></div></div>`;
+      const setNet=()=>{const l=line(it),n=netUnit(l);d.querySelector('.net').textContent=n?'net '+money(n,s.currency):''};setNet();
       d.querySelectorAll('input').forEach(inp=>inp.oninput=()=>{const c=get(it.code);c[inp.dataset.f]=num(inp.value);ST.q[it.code]=c;
-        if(!c.k&&!c.m&&!c.i)delete ST.q[it.code];d.classList.toggle('on',!!(c.k||c.m));save();calc()});
+        if(!c.k&&!c.m&&!c.i)delete ST.q[it.code];d.classList.toggle('on',!!(c.k||c.m));setNet();save();calc()});
       L.appendChild(d)}
   }calc()}
 function totals(){
   let eur=0,tl=0;
   for(const s of DATA.sections)for(const it of s.items){const l=line(it);if(s.currency==='EUR')eur+=l.tot;else tl+=l.tot}
   const kur=ST.kur||0,eurTl=eur*kur,kh=eurTl+tl;return{eur,tl,kur,eurTl,kh,kdv:kh*KDV,gt:kh*(1+KDV)}}
-function calc(){const t=totals();$('seur').textContent=nf(t.eur);$('stl1').textContent=nf(t.eurTl,0);
+function calc(){const t=totals();const w=$('kurwarn');const miss=t.eur>0&&!ST.kur;w.classList.toggle('hide',!miss);$('seur').textContent=nf(t.eur);$('stl1').textContent=nf(t.eurTl,0);
   $('stl2').textContent=nf(t.tl,0);$('skh').textContent=nf(t.kh,0);$('sgt').textContent='KDV dahil '+money(t.gt,'TL')}
 
 /* ---------- PDF (canvas -> JPEG -> el yazımı PDF; Türkçe karakter sorunu yok) ---------- */
@@ -112,7 +114,7 @@ async function makePdf(){
       for(const z of r){
         if(y>H-110){np();head()}
         T(clip(z.it.name,600,24),C.n,y+20,24,{b:1});T(z.it.form,C.n,y+46,19,{c:'#777'});
-        T(nf(z.p),C.p+60,y+30,22,{a:'right'});T(String(z.q.k),C.k+25,y+30,22,{a:'right'});
+        T(nf(z.p),C.p+60,y+30,22,{a:'right'});{const n=netUnit(z);if(n)T('net '+nf(n),C.p+60,y+54,19,{a:'right',b:1,c:'#245037'})}T(String(z.q.k),C.k+25,y+30,22,{a:'right'});
         T(z.q.m?'+'+z.q.m:'-',C.m+20,y+30,22,{a:'right'});T(z.q.i?nf(z.q.i,z.q.i%1?1:0):'-',C.i+40,y+30,22,{a:'right'});
         T(nf(z.tot),C.t,y+30,24,{a:'right',b:1});
         y+=62;x.fillStyle='#eee';x.fillRect(M,y-8,W-2*M,1)}
