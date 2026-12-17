@@ -16,12 +16,14 @@ async function decrypt(pin){
 async function tryUnlock(pin,remember){
   try{DATA=await decrypt(pin);DATA.sections.sort((a,b)=>(a.currency==='TL')-(b.currency==='TL'))}catch(e){$('lerr').textContent='Kod yanlış.';localStorage.removeItem('pin');return}
   if(remember)localStorage.setItem('pin',pin);
+  start();
+}
+function start(){
   $('lock').classList.add('hide');$('app').classList.remove('hide');$('bar').classList.remove('hide');
   $('src').textContent='· '+DATA.source.replace('Klinik Fiyat Listesi','');init();
 }
 $('unlock').onclick=()=>tryUnlock($('pin').value,$('rem').checked);
 $('pin').onkeydown=e=>{if(e.key==='Enter')$('unlock').click()};
-if(localStorage.getItem('pin'))tryUnlock(localStorage.getItem('pin'),true);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 
 function init(){
@@ -46,10 +48,10 @@ async function getKur(){
     $('kurnote').textContent='Avrupa Merkez Bankası referans kuru ('+j.date.split('-').reverse().join('.')+'). Bankanızın satış kuruyla farklı olabilir; gerekirse düzeltin.';$('kurnote').className='note';
   }catch(e){$('kurnote').textContent='Kur alınamadı; elle girin.';$('kurnote').className='note warn'}
 }
-const get=(code)=>ST.q[code]||{k:0,m:0,i:0};
-function unit(it,k){return it.tiers?(k>=5?it.tiers[2]:k>=3?it.tiers[1]:it.tiers[0]):it.price}
+const get=(code)=>ST.q[code]||{k:0,m:0,i:0,f:0};
+function unit(it,k,f){if(f>0)return f;return it.tiers?(k>=5?it.tiers[2]:k>=3?it.tiers[1]:it.tiers[0]):it.price}
 const netUnit=(l)=>(l.q.k>0&&(l.q.m>0||l.q.i>0))?l.tot/(l.q.k+l.q.m):0;
-function line(it){const q=get(it.code),p=unit(it,q.k);return{q,p,tot:q.k*p*(1-q.i/100)}}
+function line(it){const q=get(it.code),p=unit(it,q.k,q.f);return{q,p,tot:q.k*p*(1-q.i/100)}}
 function render(){
   const f=$('q').value.toLocaleLowerCase('tr'),L=$('list');L.innerHTML='';let lastCur='';
   for(const s of DATA.sections){
@@ -61,11 +63,12 @@ function render(){
       const pr=it.tiers?'1-2: '+nf(it.tiers[0],0)+' · 3-4: '+nf(it.tiers[1],0)+' · 5+: '+nf(it.tiers[2],0):money(it.price,s.currency);
       d.innerHTML=`<span class="pp">${pr}</span><span class="net" style="clear:right;float:right;font-size:12px;color:#245037;font-weight:600"></span><div class="pn">${it.name}</div><div class="pf">${it.code} · ${it.form}</div>
       <div class="q"><div><label>Kutu</label><input data-f="k" inputmode="numeric" value="${q.k||''}"></div>
-      <div><label>MF (bedava)</label><input data-f="m" inputmode="numeric" value="${q.m||''}"></div>
-      <div><label>İndirim %</label><input data-f="i" inputmode="decimal" value="${q.i||''}"></div></div>`;
-      const setNet=()=>{const l=line(it),n=netUnit(l);d.querySelector('.net').textContent=n?'net '+money(n,s.currency):''};setNet();
+      <div><label>MF</label><input data-f="m" inputmode="numeric" value="${q.m||''}"></div>
+      <div><label>İndirim %</label><input data-f="i" inputmode="decimal" value="${q.i||''}"></div>
+      <div><label>Özel fiyat</label><input data-f="f" inputmode="decimal" value="${q.f||''}"></div></div>`;
+      const setNet=()=>{const l=line(it),n=netUnit(l);d.querySelector('.net').textContent=n?'net '+money(n,s.currency):(l.q.f>0?'özel '+money(l.q.f,s.currency):'')};setNet();
       d.querySelectorAll('input').forEach(inp=>inp.oninput=()=>{const c=get(it.code);c[inp.dataset.f]=num(inp.value);ST.q[it.code]=c;
-        if(!c.k&&!c.m&&!c.i)delete ST.q[it.code];d.classList.toggle('on',!!(c.k||c.m));setNet();save();calc()});
+        if(!c.k&&!c.m&&!c.i&&!c.f)delete ST.q[it.code];d.classList.toggle('on',!!(c.k||c.m));setNet();save();calc()});
       L.appendChild(d)}
   }calc()}
 function totals(){
@@ -157,3 +160,6 @@ function buildPdf(jpgs,w,h){
   add('trailer\n<</Size '+tot+'/Root 1 0 R>>\nstartxref\n'+xr+'\n%%EOF');
   return new Blob(parts,{type:'application/pdf'});
 }
+/* açılış: şifresiz yayında doğrudan başla, şifreli yayında kayıtlı kodu dene */
+if(window.PLAIN){DATA=PLAIN;DATA.sections.sort((a,b)=>(a.currency==='TL')-(b.currency==='TL'));localStorage.removeItem('pin');start()}
+else if(localStorage.getItem('pin'))tryUnlock(localStorage.getItem('pin'),true);
