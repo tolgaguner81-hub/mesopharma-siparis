@@ -4,6 +4,9 @@ const nf=(n,d=2)=>n.toLocaleString('tr-TR',{minimumFractionDigits:d,maximumFract
 const money=(n,c)=>(c==='EUR'?'€ ':'₺ ')+nf(n);
 const num=s=>{s=String(s).trim();const v=/^\d+\.\d{1,4}$/.test(s)?parseFloat(s):parseFloat(s.replace(/\./g,'').replace(',','.'));return isFinite(v)?v:0};
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const todayStr=()=>new URLSearchParams(location.search).get('tarih')||new Date().toLocaleDateString('sv-SE');
+function pick(raw){const L=raw.lists.filter(l=>l.from<=todayStr()).sort((a,b)=>a.from<b.from?1:-1)[0]||raw.lists[0];
+  const d={source:L.label,sections:L.sections.slice()};d.sections.sort((a,b)=>(a.currency==='TL')-(b.currency==='TL'));return d}
 let DATA=null, ST=JSON.parse(localStorage.getItem('state')||'{"q":{}}');
 const save=()=>localStorage.setItem('state',JSON.stringify(ST));
 
@@ -14,13 +17,13 @@ async function decrypt(pin){
   return JSON.parse(new TextDecoder().decode(pt));
 }
 async function tryUnlock(pin,remember){
-  try{DATA=await decrypt(pin);DATA.sections.sort((a,b)=>(a.currency==='TL')-(b.currency==='TL'))}catch(e){$('lerr').textContent='Kod yanlış.';localStorage.removeItem('pin');return}
+  try{DATA=pick(await decrypt(pin))}catch(e){$('lerr').textContent='Kod yanlış.';localStorage.removeItem('pin');return}
   if(remember)localStorage.setItem('pin',pin);
   start();
 }
 function start(){
   $('lock').classList.add('hide');$('app').classList.remove('hide');$('bar').classList.remove('hide');
-  $('src').textContent='· '+DATA.source.replace('Klinik Fiyat Listesi','');init();
+  $('src').textContent='· '+DATA.source+' fiyatları';init();
 }
 $('unlock').onclick=()=>tryUnlock($('pin').value,$('rem').checked);
 $('pin').onkeydown=e=>{if(e.key==='Enter')$('unlock').click()};
@@ -99,7 +102,7 @@ async function makePdf(){
   T('Klinik / Doktor:',M,y,26,{c:'#666'});T($('clinic').value.trim(),M+210,y,30,{b:1});y+=44;
   T('Hazırlayan:',M,y,26,{c:'#666'});T($('rep').value.trim()||'-',M+210,y,28);
   T('Tarih: '+dd(d),W-M,y,28,{a:'right'});y+=40;
-  if(g.some(z=>z.sec.currency==='EUR'))T('EUR kuru: '+nf(t.kur,4)+' ₺',W-M,y,28,{a:'right',b:1});y+=30;
+  T('Fiyat listesi: '+DATA.source,M,y,26,{c:'#666'});if(g.some(z=>z.sec.currency==='EUR'))T('EUR kuru: '+nf(t.kur,4)+' ₺',W-M,y,28,{a:'right',b:1});y+=30;
   const C={n:M,p:690,k:790,m:860,i:930,t:W-M};
   let hc='EUR';const sym=()=>hc==='EUR'?'€':'₺';
   const head=()=>{x.fillStyle='#DDE4D2';x.fillRect(M-10,y,W-2*M+20,44);
@@ -161,5 +164,5 @@ function buildPdf(jpgs,w,h){
   return new Blob(parts,{type:'application/pdf'});
 }
 /* açılış: şifresiz yayında doğrudan başla, şifreli yayında kayıtlı kodu dene */
-if(window.PLAIN){DATA=PLAIN;DATA.sections.sort((a,b)=>(a.currency==='TL')-(b.currency==='TL'));localStorage.removeItem('pin');start()}
+if(window.PLAIN){DATA=pick(PLAIN);localStorage.removeItem('pin');start()}
 else if(localStorage.getItem('pin'))tryUnlock(localStorage.getItem('pin'),true);
